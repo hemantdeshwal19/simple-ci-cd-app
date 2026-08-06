@@ -137,6 +137,24 @@ jobs:
           paths:
             - artifacts/artifact_name
 
+  deploy_to_payment_engine:
+    machine:
+      image: ubuntu-2204:current
+    steps:
+      - attach_workspace:
+          at: .
+      - add_ssh_keys:
+          fingerprints:
+            - "SHA256:acsv/yvy4u1LASt1Z0qvCEUwfbooyh3IdFuxCVOMt+s"
+      - run:
+          name: Deploy to payment engines
+          command: |
+            ARTIFACT_NAME=$(cat artifacts/artifact_name)
+            echo "Deploying: $ARTIFACT_NAME"
+            ssh -o StrictHostKeyChecking=no circleci@20.219.21.35 \
+              "ansible-playbook -i /home/circleci/inventory/prod /home/circleci/deploy_jar.yml \
+               --extra-vars 'jar_name=${ARTIFACT_NAME} deploy_action=restart'"
+
 workflows:
   version: 2
 
@@ -167,3 +185,12 @@ workflows:
       - build-artifact:
           requires:
             - docker-push
+
+      - hold_deploy:
+          type: approval
+          requires:
+            - build-artifact
+
+      - deploy_to_payment_engine:
+          requires:
+            - hold_deploy
