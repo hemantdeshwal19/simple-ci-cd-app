@@ -151,7 +151,7 @@ jobs:
           command: |
             ARTIFACT_NAME=$(cat artifacts/artifact_name)
             echo "Deploying: $ARTIFACT_NAME"
-            ssh -o StrictHostKeyChecking=no circleci@20.219.21.35 \
+            ssh -o StrictHostKeyChecking=no circleci@20.198.105.20 \
               "ansible-playbook -i /home/circleci/inventory/prod /home/circleci/deploy_jar.yml \
                --extra-vars 'jar_name=${ARTIFACT_NAME} deploy_action=restart'"
 
