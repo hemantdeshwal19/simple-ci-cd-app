@@ -1,10 +1,12 @@
 FROM node:20-alpine
 
+# Upgrade all Alpine packages to get latest security patches
+RUN apk upgrade --no-cache
+
 WORKDIR /app
 
 COPY package*.json ./
 
-# Install production dependencies only — removes all dev vuln surface
 RUN npm ci --omit=dev
 
 COPY app/ ./app/

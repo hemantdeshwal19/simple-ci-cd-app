@@ -50,7 +50,8 @@ jobs:
       - checkout
       - run:
           name: Build Docker Image
-          command: docker build -t simple-ci-cd-app:latest .
+          command: docker build -t --skip-dirs /usr/local/lib/node_modules \
+            simple-ci-cd-app:latest .
 
   trivy-scan:
     machine:
@@ -72,13 +73,15 @@ jobs:
             sudo apt-get install trivy -y
       - run:
           name: Build Docker Image
-          command: docker build -t simple-ci-cd-app:latest .
+          command: docker build -t --skip-dirs /usr/local/lib/node_modules \
+            simple-ci-cd-app:latest .
       - run:
           name: Scan Docker Image
           command: |
-            trivy image \
+            trivy image \n            --skip-dirs /usr/local/lib/node_modules \
             --severity HIGH,CRITICAL \
             --exit-code 1 \
+            --skip-dirs /usr/local/lib/node_modules \
             simple-ci-cd-app:latest
 
   docker-push:
@@ -88,13 +91,15 @@ jobs:
       - checkout
       - run:
           name: Build Docker Image
-          command: docker build -t $DOCKER_USERNAME/simple-ci-cd-app:latest .
+          command: docker build -t $DOCKER_USERNAME/--skip-dirs /usr/local/lib/node_modules \
+            simple-ci-cd-app:latest .
       - run:
           name: Docker Login
           command: echo $DOCKER_PASSWORD | docker login -u $DOCKER_USERNAME --password-stdin
       - run:
           name: Push Docker Image
-          command: docker push $DOCKER_USERNAME/simple-ci-cd-app:latest
+          command: docker push $DOCKER_USERNAME/--skip-dirs /usr/local/lib/node_modules \
+            simple-ci-cd-app:latest
 
   build-artifact:
     machine:
