@@ -5,100 +5,74 @@ jobs:
   lint:
     docker:
       - image: cimg/node:20.19
-
     steps:
       - checkout
-
       - run:
           name: Install Dependencies
           command: npm ci
-
       - run:
           name: Run ESLint
           command: npm run lint
 
-
   sast-scan:
     docker:
       - image: returntocorp/semgrep
-
     steps:
       - checkout
-
       - run:
           name: Run Semgrep SAST Scan
-          command: |
-            semgrep --config=auto .
-
+          command: semgrep --config=auto .
 
   test:
     docker:
       - image: cimg/node:20.19
-
     steps:
       - checkout
-
       - restore_cache:
           keys:
             - node-cache-{{ checksum "package-lock.json" }}
-
       - run:
           name: Install Dependencies
           command: npm ci
-
       - save_cache:
           key: node-cache-{{ checksum "package-lock.json" }}
           paths:
             - node_modules
-
       - run:
           name: Run Unit Tests
           command: npm test
-
 
   docker-build:
     machine:
       image: ubuntu-2204:current
       docker_layer_caching: true
-
     steps:
       - checkout
-
       - run:
           name: Build Docker Image
-          command: |
-            docker build -t simple-ci-cd-app:latest .
-
+          command: docker build -t simple-ci-cd-app:latest .
 
   trivy-scan:
     machine:
       image: ubuntu-2204:current
-
     steps:
       - checkout
-
       - run:
           name: Install Trivy
           command: |
             sudo apt-get update
             sudo apt-get install wget apt-transport-https gnupg lsb-release -y
-
             wget -qO - https://aquasecurity.github.io/trivy-repo/deb/public.key \
             | gpg --dearmor \
             | sudo tee /usr/share/keyrings/trivy.gpg > /dev/null
-
             echo "deb [signed-by=/usr/share/keyrings/trivy.gpg] \
             https://aquasecurity.github.io/trivy-repo/deb generic main" \
             | sudo tee -a /etc/apt/sources.list.d/trivy.list
-
             sudo apt-get update
             sudo apt-get install trivy -y
-
       - run:
           name: Build Docker Image
-          command: |
-            docker build -t simple-ci-cd-app:latest .
-
+          command: docker build -t simple-ci-cd-app:latest .
       - run:
           name: Scan Docker Image
           command: |
@@ -107,29 +81,60 @@ jobs:
             --exit-code 1 \
             simple-ci-cd-app:latest
 
-
   docker-push:
     machine:
       image: ubuntu-2204:current
-
     steps:
       - checkout
-
       - run:
           name: Build Docker Image
-          command: |
-            docker build -t $DOCKER_USERNAME/simple-ci-cd-app:latest .
-
+          command: docker build -t $DOCKER_USERNAME/simple-ci-cd-app:latest .
       - run:
           name: Docker Login
-          command: |
-            echo $DOCKER_PASSWORD | docker login -u $DOCKER_USERNAME --password-stdin
-
+          command: echo $DOCKER_PASSWORD | docker login -u $DOCKER_USERNAME --password-stdin
       - run:
           name: Push Docker Image
-          command: |
-            docker push $DOCKER_USERNAME/simple-ci-cd-app:latest
+          command: docker push $DOCKER_USERNAME/simple-ci-cd-app:latest
 
+  build-artifact:
+    machine:
+      image: ubuntu-2204:current
+    steps:
+      - checkout
+      - run:
+          name: Package Artifact
+          command: |
+            ARTIFACT_NAME="simple-ci-cd-app_${CIRCLE_BUILD_NUM}.tar.gz"
+            tar -czf $ARTIFACT_NAME \
+              app/ \
+              package.json \
+              package-lock.json \
+              Dockerfile
+            mkdir -p artifacts
+            mv $ARTIFACT_NAME artifacts/
+            echo $ARTIFACT_NAME > artifacts/artifact_name
+            echo "Packaged: $ARTIFACT_NAME"
+      - run:
+          name: Install Azure CLI
+          command: |
+            curl -sL https://aka.ms/InstallAzureCLIDeb | sudo bash
+      - run:
+          name: Upload to Azure Blob Storage
+          command: |
+            ARTIFACT_NAME=$(cat artifacts/artifact_name)
+            az storage blob upload \
+              --account-name $AZURE_STORAGE_ACCOUNT \
+              --account-key $AZURE_STORAGE_KEY \
+              --container-name artifacts \
+              --file artifacts/$ARTIFACT_NAME \
+              --name $ARTIFACT_NAME \
+              --overwrite
+            echo "Uploaded: $ARTIFACT_NAME"
+            echo "Blob URL: https://${AZURE_STORAGE_ACCOUNT}.blob.core.windows.net/artifacts/${ARTIFACT_NAME}"
+      - persist_to_workspace:
+          root: .
+          paths:
+            - artifacts/artifact_name
 
 workflows:
   version: 2
@@ -157,3 +162,7 @@ workflows:
       - docker-push:
           requires:
             - trivy-scan
+
+      - build-artifact:
+          requires:
+            - docker-push
